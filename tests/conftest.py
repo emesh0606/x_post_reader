@@ -11,6 +11,10 @@ class FakeApis:
     def __init__(self) -> None:
         self.calls: list[str] = []
         self.has_media = True
+        # 1件取得（/2/status/）の応答。既定では失敗させ、X APIに切り替わるようにする
+        self.fx_post_status = 500
+        self.fx_post_body: dict = {}
+        self.fx_post_calls = 0
         self.fx_status = 200
         self.fx_body: dict = {"tweet": {"media": {"photos": [{"url": "https://pbs.twimg.com/media/fx.jpg?name=orig"}]}}}
         self.fx_error: Exception | None = None
@@ -20,6 +24,10 @@ class FakeApis:
     def get(self, url: str, headers: dict, params: dict | None = None,
             timeout: int = 0) -> requests.Response:
         """requests.getの代わりに呼ばれる"""
+        if "fxtwitter.com/2/status/" in url:
+            self.fx_post_calls += 1
+            return _response(self.fx_post_status, self.fx_post_body)
+
         if "fxtwitter" in url:
             self.calls.append("fxtwitter")
             if self.fx_error:

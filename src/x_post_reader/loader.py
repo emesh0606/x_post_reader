@@ -1,8 +1,9 @@
-"""X API・fxtwitter・キャッシュを組み合わせて、1件のポストを取得する"""
+"""1件のポストを、無料のfxtwitterを優先して取得する"""
 import sys
 from contextlib import closing
 
-from .fxtwitter import get_photo_urls_via_fxtwitter
+from .fxtwitter import get_photo_urls_via_fxtwitter, get_post_via_fxtwitter
+from .post_url import extract_tweet_id, extract_username
 from .user_store import KVStore
 from .x_api import get_photo_urls_via_expansion, get_tweet_with_media
 
@@ -12,8 +13,11 @@ SECONDS_PER_DAY = 24 * 60 * 60
 def api_load_main(tweet_id: str, path: str = "x_user_database.db", save_days: int = 60) -> dict:
     """ポストの本文・投稿者・ハッシュタグ・画像URLを取得する。
 
+    無料のfxtwitterで取得し、失敗したときだけ有料のX APIを使う。
+    fxtwitterでは、本文のリンクがt.coの短縮形ではなく元のURLになる。
+
     Args:
-        tweet_id: XのポストのURL（ユーザー名を使うため、IDだけでは不可）
+        tweet_id: XのポストのURL（X APIでユーザー名を使うため、IDだけでは不可）
         path: ユーザー情報を保存するデータベースのパス
         save_days: ユーザー情報の保存日数
     Returns:
@@ -22,6 +26,33 @@ def api_load_main(tweet_id: str, path: str = "x_user_database.db", save_days: in
         ValueError: URLからユーザー名またはポストIDを取り出せない場合
         XApiError: APIからポストを取得できない場合
         requests.RequestException: X APIとの通信に失敗した場合
+    """
+    # 取得元によって結果が変わらないよう、URLの確認は通信より先に済ませる
+    extract_username(tweet_id)
+    post_id = extract_tweet_id(tweet_id)
+    if post_id is None:
+        raise ValueError(f"ポストIDを取得できません: {tweet_id}")
+
+    free_post = get_post_via_fxtwitter(post_id)
+    if free_post is not None:
+        return free_post
+
+    print("fxtwitterで取得できなかったため、有料のX APIを使います", file=sys.stderr)
+    return _load_via_x_api(tweet_id, path, save_days)
+
+
+def _load_via_x_api(tweet_id: str, path: str, save_days: int) -> dict:
+    """X APIでポストを取得する。
+
+    Args:
+        tweet_id: XのポストのURL
+        path: ユーザー情報を保存するデータベースのパス
+        save_days: ユーザー情報の保存日数
+    Returns:
+        api_load_mainと同じ形の辞書
+    Raises:
+        XApiError: APIからポストを取得できない場合
+        requests.RequestException: 通信に失敗した場合
     """
     # 取得に失敗してもDBは必ず閉じる
     with closing(KVStore(tweet_id, path)) as store:

@@ -1,5 +1,6 @@
 """無料の第三者API、fxtwitterとの通信"""
 import sys
+from datetime import datetime, timezone
 from pathlib import PurePosixPath
 from urllib.parse import urlsplit, urlunsplit
 
@@ -9,6 +10,28 @@ import requests
 FXTWITTER_TIMEOUT = 10
 # 運営元がアプリ名を名乗るよう求めているため、明示的に指定する
 FXTWITTER_HEADERS = {"User-Agent": "x_post_reader"}
+
+
+def get_post_via_fxtwitter(post_id: str) -> dict | None:
+    """ポスト1件を、投稿者や画像URLも含めて取得する。
+
+    Args:
+        post_id: ポストID
+    Returns:
+        api_load_mainと同じ形の辞書。取得に失敗したらNone
+    """
+    url = f"https://api.fxtwitter.com/2/status/{post_id}"
+    try:
+        response = requests.get(
+            url, headers=FXTWITTER_HEADERS, timeout=FXTWITTER_TIMEOUT)
+        response.raise_for_status()
+        return to_post(response.json()["status"])
+    except (requests.RequestException, ValueError) as e:
+        print(f"fxtwitter取得失敗: {e}", file=sys.stderr)
+    except (AttributeError, KeyError, TypeError) as e:
+        # 削除・非公開のポストや、fxtwitter側の仕様変更で、必要な項目がないことがある
+        print(f"fxtwitter取得失敗: 応答にポストの情報がありません（{e!r}）", file=sys.stderr)
+    return None
 
 
 def get_photo_urls_via_fxtwitter(
@@ -61,3 +84,30 @@ def to_plain_photo_url(url: str) -> str:
     if not PurePosixPath(parts.path).suffix:
         return url
     return urlunsplit(parts._replace(query="", fragment=""))
+
+
+def to_post(status: dict) -> dict:
+    """fxtwitter（API v2）のポストを、api_load_mainと同じ形に直す。
+
+    Args:
+        status: fxtwitterが返したポスト
+    Returns:
+        name, id, text, created_at, rest_id, url（画像URL）, tag を持つ辞書
+    Raises:
+        KeyError, TypeError: 必要な項目がない場合
+    """
+    # fxtwitterの日時は書式が違うので、X APIと同じ書式にそろえる
+    created_at = datetime.fromtimestamp(status["created_timestamp"], timezone.utc)
+    photos = (status.get("media") or {}).get("photos") or []
+    facets = (status.get("raw_text") or {}).get("facets") or []
+    return {
+        "name": status["author"]["name"],
+        "id": status["author"]["screen_name"],
+        "text": status["text"],
+        "created_at": created_at.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+        "rest_id": status["id"],
+        # 順番を保ったまま重複を除く
+        "url": list(dict.fromkeys(to_plain_photo_url(photo["url"]) for photo in photos)),
+        "tag": [facet["original"].lstrip("#＃") for facet in facets
+                if facet.get("type") == "hashtag" and facet.get("original")],
+    }

@@ -1,11 +1,10 @@
 """無料のfxtwitterから、ユーザーの投稿一覧を取得する"""
 import sys
 import time
-from datetime import datetime, timezone
 
 import requests
 
-from .fxtwitter import FXTWITTER_HEADERS, to_plain_photo_url
+from .fxtwitter import FXTWITTER_HEADERS, to_post
 
 MAX_PAGE_SIZE = 100
 
@@ -92,7 +91,7 @@ def _fetch_all_pages(
                 statuses = [s for s in statuses if int(s["id"]) > int(since_id)]
             for status in statuses:
                 if _is_own_post(status, username):
-                    posts[status["id"]] = _to_post(status)
+                    posts[status["id"]] = to_post(status)
             next_cursor = (data.get("cursor") or {}).get("bottom")
         except (AttributeError, KeyError, TypeError, ValueError) as e:
             raise FxTwitterError(f"応答の形式が想定と違います: {e!r}") from e
@@ -170,21 +169,3 @@ def _is_own_post(status: dict, username: str) -> bool:
         and not status.get("reposted_by")
         and status["author"]["screen_name"].lower() == username.lower()
     )
-
-
-def _to_post(status: dict) -> dict:
-    """fxtwitterのポストを、api_load_mainと同じ形に直す"""
-    # fxtwitterの日時は書式が違うので、X APIと同じ書式にそろえる
-    created_at = datetime.fromtimestamp(status["created_timestamp"], timezone.utc)
-    photos = (status.get("media") or {}).get("photos") or []
-    facets = (status.get("raw_text") or {}).get("facets") or []
-    return {
-        "name": status["author"]["name"],
-        "id": status["author"]["screen_name"],
-        "text": status["text"],
-        "created_at": created_at.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
-        "rest_id": status["id"],
-        "url": [to_plain_photo_url(photo["url"]) for photo in photos],
-        "tag": [facet["original"].lstrip("#＃") for facet in facets
-                if facet.get("type") == "hashtag" and facet.get("original")],
-    }
