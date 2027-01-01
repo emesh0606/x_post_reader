@@ -5,14 +5,17 @@ from datetime import datetime, timezone
 
 import requests
 
-from .fxtwitter import FXTWITTER_HEADERS, FXTWITTER_TIMEOUT, to_plain_photo_url
+from .fxtwitter import FXTWITTER_HEADERS, to_plain_photo_url
 
 MAX_PAGE_SIZE = 100
 
-# fxtwitterは、実在するユーザーにも一時的に404や500を返すことがある。
-# すぐ頼み直すと成功することが多いので、あきらめる前に何度か試す。
-MAX_ATTEMPTS = 3
-RETRY_WAIT_SECONDS = 2
+# 不調のときは待っても取れないことが多いので、早めに見切る（秒）
+TIMELINE_TIMEOUT = 5
+
+# 2ページ目以降で失敗したときに、同じページを試す回数と間隔（秒）。
+# 1ページ目は早くエラーを出すため、頼み直さない。
+NEXT_PAGE_ATTEMPTS = 2
+RETRY_WAIT_SECONDS = 1
 
 
 class FxTwitterError(Exception):
@@ -20,7 +23,7 @@ class FxTwitterError(Exception):
 
 
 class _NotFoundError(FxTwitterError):
-    """404が続いたときのエラー。一覧の終わりかどうかの判断に使う"""
+    """404が返ったときのエラー。一覧の終わりかどうかの判断に使う"""
 
 
 def fetch_user_posts(username: str, max_posts: int, since_id: str | None) -> list[dict]:
@@ -103,7 +106,9 @@ def _fetch_all_pages(
 
 
 def _request_page(username: str, params: dict[str, str | int]) -> dict:
-    """一覧を1ページ分取得する。失敗したら、間をあけて頼み直す。
+    """一覧を1ページ分取得する。
+
+    2ページ目以降は、取得済みの分を無駄にしないため、失敗したら頼み直す。
 
     Args:
         username: ユーザー名
@@ -111,13 +116,14 @@ def _request_page(username: str, params: dict[str, str | int]) -> dict:
     Returns:
         fxtwitterの応答（JSON）
     Raises:
-        FxTwitterError: 何度試しても取得できない場合
+        FxTwitterError: 取得できない場合
     """
-    for attempt in range(1, MAX_ATTEMPTS + 1):
+    max_attempts = NEXT_PAGE_ATTEMPTS if "cursor" in params else 1
+    for attempt in range(1, max_attempts + 1):
         try:
             return _request_page_once(username, params)
         except FxTwitterError:
-            if attempt == MAX_ATTEMPTS:
+            if attempt == max_attempts:
                 raise
             time.sleep(RETRY_WAIT_SECONDS)
     raise AssertionError("ここには到達しない")
@@ -137,7 +143,7 @@ def _request_page_once(username: str, params: dict[str, str | int]) -> dict:
     try:
         response = requests.get(
             f"https://api.fxtwitter.com/2/profile/{username}/statuses",
-            headers=FXTWITTER_HEADERS, params=params, timeout=FXTWITTER_TIMEOUT)
+            headers=FXTWITTER_HEADERS, params=params, timeout=TIMELINE_TIMEOUT)
         if response.status_code == 404:
             raise _NotFoundError("HTTP 404")
         if not response.ok:

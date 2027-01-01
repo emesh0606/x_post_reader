@@ -132,18 +132,19 @@ def test_endless_replies_do_not_loop_forever(server):
 
 
 @pytest.mark.parametrize("broken", [
-    [(404, {"code": 404})] * 3, [(500, {})] * 3, [(200, {"code": 500, "results": []})] * 3,
-    [(200, {"code": 200, "results": [{"id": "1"}]})]])
+    (404, {"code": 404}), (500, {}), (200, {"code": 500, "results": []}),
+    (200, {"code": 200, "results": [{"id": "1"}]})])
 def test_falls_back_to_timeline_with_replies(server, broken):
-    server.fx = [*broken, (200, fx_page(fx_status(9), fx_status(8, replying_to={"a": 1})))]
+    server.fx = [broken, (200, fx_page(fx_status(9), fx_status(8, replying_to={"a": 1})))]
     assert ids(load_user_posts("foo", 5)) == ["9"]
     assert server.calls[-1][1]["with_replies"] == "1"
 
 
 @pytest.mark.parametrize("status", [404, 500])
-def test_temporary_failure_is_retried(server, status):
-    server.fx = [(status, {}), (status, {}), (200, fx_page(fx_status(9)))]
-    assert ids(load_user_posts("foo", 5)) == ["9"]
+def test_next_page_failure_is_retried(server, status):
+    server.fx = [(200, fx_page(fx_status(9), cursor="a")), (status, {}),
+                 (200, fx_page(fx_status(8)))]
+    assert ids(load_user_posts("foo", 5)) == ["9", "8"]
     assert all("with_replies" not in params for _, params in server.calls)
 
 
@@ -151,6 +152,8 @@ def test_never_pays_without_permission(server):
     with pytest.raises(FxTwitterError, match="一時的な障害"):
         load_user_posts("foo", 5)
     assert server.paid_calls() == []
+    # 早くエラーを出すため、2種類の一覧を1回ずつしか試さない
+    assert len(server.calls) == 2
 
 
 def test_paid_route(server, db):
