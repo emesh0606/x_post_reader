@@ -1,4 +1,6 @@
 """無料のfxtwitterから、ユーザーの投稿一覧を取得する"""
+import sys
+import time
 from datetime import datetime, timezone
 
 import requests
@@ -7,9 +9,18 @@ from .fxtwitter import FXTWITTER_HEADERS, FXTWITTER_TIMEOUT, to_plain_photo_url
 
 MAX_PAGE_SIZE = 100
 
+# fxtwitterは、実在するユーザーにも一時的に404や500を返すことがある。
+# すぐ頼み直すと成功することが多いので、あきらめる前に何度か試す。
+MAX_ATTEMPTS = 3
+RETRY_WAIT_SECONDS = 2
+
 
 class FxTwitterError(Exception):
     """fxtwitterから投稿一覧を取得できなかったときのエラー"""
+
+
+class _NotFoundError(FxTwitterError):
+    """404が続いたときのエラー。一覧の終わりかどうかの判断に使う"""
 
 
 def fetch_user_posts(username: str, max_posts: int, since_id: str | None) -> list[dict]:
@@ -34,8 +45,10 @@ def fetch_user_posts(username: str, max_posts: int, since_id: str | None) -> lis
             return _fetch_all_pages(username, max_posts, since_id, with_replies=True)
         except FxTwitterError as second_error:
             raise FxTwitterError(
-                f"fxtwitterから投稿一覧を取得できません: {first_error} / "
-                f"返信込みの一覧: {second_error}") from second_error
+                f"fxtwitterから@{username}の投稿一覧を取得できません。"
+                "fxtwitterの一時的な障害か、ユーザーが存在しない・非公開・投稿なしの"
+                f"可能性があります（通常の一覧: {first_error} / "
+                f"返信込みの一覧: {second_error}）") from second_error
 
 
 def _fetch_all_pages(
@@ -61,7 +74,15 @@ def _fetch_all_pages(
     # 返信やリポストばかりのユーザーで、いつまでもたどり続けないための上限
     page_limit = max_posts // 10 + 10
     for _ in range(page_limit):
-        data = _request_page(username, params)
+        try:
+            data = _request_page(username, params)
+        except _NotFoundError:
+            # 404は「投稿なし」も意味するので、2ページ目以降なら終わりとみなす。
+            # 障害で途切れた可能性も残るため、気づけるように知らせる。
+            if "cursor" not in params:
+                raise
+            print(f"fxtwitterの一覧が{len(posts)}件で終わりました", file=sys.stderr)
+            break
         try:
             statuses = [s for s in data["results"] if s.get("type", "status") == "status"]
             if since_id:
@@ -82,7 +103,28 @@ def _fetch_all_pages(
 
 
 def _request_page(username: str, params: dict[str, str | int]) -> dict:
-    """一覧を1ページ分取得する。
+    """一覧を1ページ分取得する。失敗したら、間をあけて頼み直す。
+
+    Args:
+        username: ユーザー名
+        params: クエリパラメータ
+    Returns:
+        fxtwitterの応答（JSON）
+    Raises:
+        FxTwitterError: 何度試しても取得できない場合
+    """
+    for attempt in range(1, MAX_ATTEMPTS + 1):
+        try:
+            return _request_page_once(username, params)
+        except FxTwitterError:
+            if attempt == MAX_ATTEMPTS:
+                raise
+            time.sleep(RETRY_WAIT_SECONDS)
+    raise AssertionError("ここには到達しない")
+
+
+def _request_page_once(username: str, params: dict[str, str | int]) -> dict:
+    """一覧を1ページ分、1回だけ頼む。
 
     Args:
         username: ユーザー名
@@ -96,17 +138,22 @@ def _request_page(username: str, params: dict[str, str | int]) -> dict:
         response = requests.get(
             f"https://api.fxtwitter.com/2/profile/{username}/statuses",
             headers=FXTWITTER_HEADERS, params=params, timeout=FXTWITTER_TIMEOUT)
-        # 404は「空の一覧」も意味するので、2ページ目以降なら単なる終わりとみなす
-        if response.status_code == 404 and "cursor" in params:
-            return {"results": []}
-        response.raise_for_status()
+        if response.status_code == 404:
+            raise _NotFoundError("HTTP 404")
+        if not response.ok:
+            raise FxTwitterError(f"HTTP {response.status_code}")
         data = response.json()
     except (requests.RequestException, ValueError) as e:
         raise FxTwitterError(str(e)) from e
 
     # HTTP 200でも、本文のcodeがエラーになっていることがある
-    if not isinstance(data, dict) or data.get("code", 200) != 200:
-        raise FxTwitterError("応答がエラーになっています")
+    if not isinstance(data, dict):
+        raise FxTwitterError("応答の形式が想定と違います")
+    code = data.get("code", 200)
+    if code == 404:
+        raise _NotFoundError("code 404")
+    if code != 200:
+        raise FxTwitterError(f"code {code}")
     return data
 
 
