@@ -11,7 +11,9 @@ FXTWITTER_TIMEOUT = 10
 FXTWITTER_HEADERS = {"User-Agent": "x_post_reader"}
 
 
-def get_photo_urls_via_fxtwitter(post_id: str) -> list[str] | None:
+def get_photo_urls_via_fxtwitter(
+    post_id: str, timeout: int = FXTWITTER_TIMEOUT
+) -> list[str] | None:
     """写真のURLを取得する。
 
     「取得失敗」と「写真がない（動画・GIFのみ）」を区別する。
@@ -19,13 +21,14 @@ def get_photo_urls_via_fxtwitter(post_id: str) -> list[str] | None:
 
     Args:
         post_id: ポストID
+        timeout: 応答を待つ上限（秒）
     Returns:
         写真URLのリスト。写真がなければ空リスト、取得に失敗したらNone
     """
     url = f"https://api.fxtwitter.com/status/{post_id}"
     try:
         response = requests.get(
-            url, headers=FXTWITTER_HEADERS, timeout=FXTWITTER_TIMEOUT)
+            url, headers=FXTWITTER_HEADERS, timeout=timeout)
         response.raise_for_status()
         tweet = response.json().get("tweet")
     except (requests.RequestException, ValueError) as e:

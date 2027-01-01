@@ -10,8 +10,11 @@ from .x_api import XApiError, request_x_api
 MIN_PAGE_SIZE = 5
 MAX_PAGE_SIZE = 100
 
-# 画像の取得がこの回数続けて失敗したら、fxtwitterが落ちているとみなす
-MAX_PHOTO_FAILURES = 3
+# 画像の取得がこの回数続けて失敗したら、fxtwitterが落ちているとみなす。
+# 1回で見切ると、閲覧制限のある1件のせいで残りの画像まで失うため、2回にする。
+MAX_PHOTO_FAILURES = 2
+# 本文は取得済みで画像はおまけなので、1件ずつ取得するときより短く見切る（秒）
+PHOTO_TIMEOUT = 5
 
 SECONDS_PER_DAY = 24 * 60 * 60
 
@@ -119,6 +122,7 @@ def _load_photo_urls(raw_posts: list[dict]) -> dict[str, list[str]]:
     """添付のあるポストの写真URLを、無料のfxtwitterから取得する。
 
     件数が多いと高くつくため、失敗しても有料のexpansionでは取り直さない。
+    本文には課金済みなので、画像が取れなくても例外にはせず、早めに切り上げる。
 
     Args:
         raw_posts: X APIが返したポストのリスト
@@ -130,7 +134,7 @@ def _load_photo_urls(raw_posts: list[dict]) -> dict[str, list[str]]:
     for post in raw_posts:
         if not post.get("attachments", {}).get("media_keys"):
             continue
-        urls = get_photo_urls_via_fxtwitter(post["id"])
+        urls = get_photo_urls_via_fxtwitter(post["id"], PHOTO_TIMEOUT)
         if urls is not None:
             photo_urls[post["id"]] = urls
             failures = 0

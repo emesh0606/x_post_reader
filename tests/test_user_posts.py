@@ -187,7 +187,7 @@ def test_photo_lookup_gives_up_when_fxtwitter_is_down(server, db):
     server.x_pages = [x_page(*range(1, 11), attachments={"media_keys": ["3_1"]})]
     posts = load_user_posts("foo", 10, allow_paid=True, path=db)
     assert len(posts) == 10 and all(post["url"] == [] for post in posts)
-    assert sum("fxtwitter.com/status/" in url for url, _ in server.calls) == 3
+    assert sum("fxtwitter.com/status/" in url for url, _ in server.calls) == 2
 
 
 @pytest.mark.parametrize("args", [
