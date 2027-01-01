@@ -4,14 +4,10 @@ Xのポストの本文・投稿者・ハッシュタグ・画像URLを、API料�
 
 ## インストール
 
-Python 3.10以降が必要です。
+Python 3.10以降が必要です。`ユーザー名`は公開先に合わせて書き換えてください。
 
 ```
-pip install git+https://github.com/emesh0606/x_post_reader
-```
-or
-```
-uv add git+https://github.com/emesh0606/x_post_reader
+pip install git+https://github.com/ユーザー名/x_post_reader
 ```
 
 ## 使い方
@@ -36,6 +32,8 @@ post = api_load_main("https://x.com/ユーザー名/status/ポストID")
 | `tag` | ハッシュタグのリスト |
 
 ポストを取得できないときは`XApiError`、URLが正しくないときは`ValueError`になります。
+
+画像URLは`https://pbs.twimg.com/media/xxxx.jpg`の形で返します。元のサイズで保存したいときは、ダウンロードするときだけ末尾に`?name=orig`を付けてください。「?」はWindowsのファイル名に使えないので、ファイル名には付けないでください。
 
 ### ユーザーの投稿一覧
 

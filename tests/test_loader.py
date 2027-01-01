@@ -16,7 +16,7 @@ def db(tmp_path) -> str:
 def test_returns_post(apis, db):
     assert api_load_main(URL, db) == {
         "name": "名前", "id": "Foo", "text": "本文", "created_at": "2027-01-01",
-        "rest_id": "2138669185823883310", "url": ["fx.jpg"], "tag": ["タグ"]}
+        "rest_id": "2138669185823883310", "url": ["https://pbs.twimg.com/media/fx.jpg"], "tag": ["タグ"]}
 
 
 def test_user_is_fetched_only_once(apis, db):
@@ -75,3 +75,10 @@ def test_missing_token_makes_no_request(apis, db, monkeypatch):
     with pytest.raises(XApiError):
         api_load_main(URL, db)
     assert apis.calls == []
+
+
+def test_size_option_is_removed_from_photo_url(apis, db):
+    """"?"が残ると、URLの末尾をファイル名にしたときWindowsで保存できない"""
+    apis.fx_body = {"tweet": {"media": {"photos": [
+        {"url": "https://pbs.twimg.com/media/abc.jpg?name=orig"}]}}}
+    assert api_load_main(URL, db)["url"] == ["https://pbs.twimg.com/media/abc.jpg"]

@@ -1,5 +1,7 @@
 """無料の第三者API、fxtwitterとの通信"""
 import sys
+from pathlib import PurePosixPath
+from urllib.parse import urlsplit, urlunsplit
 
 import requests
 
@@ -36,6 +38,23 @@ def get_photo_urls_via_fxtwitter(post_id: str) -> list[str] | None:
         return None
 
     photos = (tweet.get("media") or {}).get("photos") or []
-    urls = [photo["url"] for photo in photos if photo.get("url")]
+    urls = [to_plain_photo_url(photo["url"]) for photo in photos if photo.get("url")]
     # 順番を保ったまま重複を除く
     return list(dict.fromkeys(urls))
+
+
+def to_plain_photo_url(url: str) -> str:
+    """画像URLを、X APIが返すものと同じ「?」なしの形にそろえる。
+
+    fxtwitterのURLには「?name=orig」が付く。URLの末尾をファイル名に使うと、
+    Windowsでは「?」が使えず保存に失敗するため、取り除く。
+
+    Args:
+        url: fxtwitterが返した画像URL
+    Returns:
+        「?」以降を除いたURL。拡張子がないURLは、除くと形式が分からなくなるのでそのまま返す
+    """
+    parts = urlsplit(url)
+    if not PurePosixPath(parts.path).suffix:
+        return url
+    return urlunsplit(parts._replace(query="", fragment=""))

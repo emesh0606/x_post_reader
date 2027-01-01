@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 
 import requests
 
-from .fxtwitter import FXTWITTER_HEADERS, FXTWITTER_TIMEOUT
+from .fxtwitter import FXTWITTER_HEADERS, FXTWITTER_TIMEOUT, to_plain_photo_url
 
 MAX_PAGE_SIZE = 100
 
@@ -131,7 +131,7 @@ def _to_post(status: dict) -> dict:
         "text": status["text"],
         "created_at": created_at.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
         "rest_id": status["id"],
-        "url": [photo["url"] for photo in photos],
+        "url": [to_plain_photo_url(photo["url"]) for photo in photos],
         "tag": [facet["original"].lstrip("#＃") for facet in facets
                 if facet.get("type") == "hashtag" and facet.get("original")],
     }

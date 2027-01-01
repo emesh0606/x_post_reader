@@ -13,7 +13,7 @@ def fx_status(post_id: int, **extra) -> dict:
         "type": "status", "id": str(post_id), "text": f"本文{post_id}",
         "created_timestamp": 1798761600, "replying_to": None,
         "author": {"name": "名前", "screen_name": "Foo"},
-        "media": {"photos": [{"url": f"{post_id}.jpg"}]},
+        "media": {"photos": [{"url": f"https://pbs.twimg.com/media/{post_id}.jpg?name=orig"}]},
         "raw_text": {"facets": [{"type": "hashtag", "original": "タグ"},
                                 {"type": "url", "original": "https://t.co/a"}]},
         **extra}
@@ -88,7 +88,7 @@ def test_free_route_returns_same_shape(server):
     assert load_user_posts("@Foo", 5) == [{
         "name": "名前", "id": "Foo", "text": "本文10",
         "created_at": "2027-01-01T00:00:00.000Z", "rest_id": "10",
-        "url": ["10.jpg"], "tag": ["タグ"]}]
+        "url": ["https://pbs.twimg.com/media/10.jpg"], "tag": ["タグ"]}]
     assert server.paid_calls() == []
 
 

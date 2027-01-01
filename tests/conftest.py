@@ -12,7 +12,7 @@ class FakeApis:
         self.calls: list[str] = []
         self.has_media = True
         self.fx_status = 200
-        self.fx_body: dict = {"tweet": {"media": {"photos": [{"url": "fx.jpg"}]}}}
+        self.fx_body: dict = {"tweet": {"media": {"photos": [{"url": "https://pbs.twimg.com/media/fx.jpg?name=orig"}]}}}
         self.fx_error: Exception | None = None
         self.post_status = 200
         self.media_status = 200
