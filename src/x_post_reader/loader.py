@@ -1,5 +1,7 @@
 """X API・fxtwitter・キャッシュを組み合わせて、1件のポストを取得する"""
 import sys
+from loguru import logger
+
 from contextlib import closing
 
 from .fxtwitter import get_photo_urls_via_fxtwitter
@@ -79,5 +81,5 @@ def _load_photo_urls(post: dict) -> list[str]:
         return photo_urls
 
     # 取得に失敗したときだけ、有料のexpansionで取り直す
-    print("無料経路で画像URLが取れなかったため、expansionで取り直します", file=sys.stderr)
+    logger.info("無料経路で画像URLが取れなかったため、expansionで取り直します", file=sys.stderr)
     return get_photo_urls_via_expansion(post["id"])
