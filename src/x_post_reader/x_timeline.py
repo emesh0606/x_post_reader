@@ -1,8 +1,13 @@
-"""有料のX APIから、ユーザーの投稿一覧を取得する"""
-import sys
+"""有料のX APIから、ユーザーの投稿一覧を取得する
+
+一度取得したポストはDBに保存し、次からは足りない分だけを取得する。
+"""
 from contextlib import closing
 
+from loguru import logger
+
 from .fxtwitter import get_photo_urls_via_fxtwitter
+from .post_store import PostStore
 from .user_store import KVStore
 from .x_api import XApiError, request_x_api
 
@@ -28,7 +33,7 @@ def fetch_user_posts(
         username: ユーザー名
         max_posts: 取得する件数の上限
         since_id: このIDより新しい投稿だけを取得する。Noneなら制限しない
-        path: ユーザー情報を保存するデータベースのパス
+        path: ユーザー情報とポストを保存するデータベースのパス
         save_days: ユーザー情報の保存日数
     Returns:
         api_load_mainと同じ形の辞書のリスト
@@ -37,21 +42,76 @@ def fetch_user_posts(
         requests.RequestException: 通信に失敗した場合
     """
     user = _load_user(username, path, save_days)
-    raw_posts = _fetch_raw_posts(user["id"], max_posts, since_id)[:max_posts]
-    photo_urls = _load_photo_urls(raw_posts)
-    return [
+    with closing(PostStore(path)) as store:
+        _update_store(store, user, max_posts, since_id)
+        posts = store.get_latest(user["id"], max_posts, since_id)
+        _fill_photo_urls(store, user["id"], posts)
+
+    # 保存後に表示名などが変わっていても、全件を今の名前にそろえる
+    return [{**post, "name": user["name"], "id": user["username"]} for post in posts]
+
+
+def _update_store(store: PostStore, user: dict, max_posts: int, since_id: str | None) -> None:
+    """DBに足りないポストだけを、X APIから取得して保存する。
+
+    Args:
+        store: ポストの保存場所
+        user: ユーザー情報
+        max_posts: 必要な件数
+        since_id: このIDより新しい投稿だけが必要なときに指定する
+    """
+    user_id = user["id"]
+    saved_range = store.get_id_range(user_id)
+    if saved_range is None:
+        raw_posts, _ = _fetch_raw_posts(user_id, max_posts, since_id)
+        _save_raw_posts(store, user, raw_posts)
+        return
+
+    # 1. 前回より新しい分
+    oldest_id, newest_id = saved_range
+    start_id = max(newest_id, int(since_id or 0))
+    raw_posts, reached_start = _fetch_raw_posts(user_id, max_posts, str(start_id))
+    # 前回の分まで届かなかったら間が抜けるので、古い保存分は捨てる
+    has_gap = not reached_start or start_id > newest_id
+    if raw_posts:
+        _save_raw_posts(store, user, raw_posts, clear_old=has_gap)
+
+    # 2. 保存分だけでは件数が足りないときの、さらに古い分
+    missing = max_posts - len(store.get_latest(user_id, max_posts, since_id))
+    if missing > 0 and not (raw_posts and has_gap) and int(since_id or 0) < oldest_id:
+        raw_posts, _ = _fetch_raw_posts(user_id, missing, since_id, until_id=str(oldest_id))
+        _save_raw_posts(store, user, raw_posts)
+
+
+def _save_raw_posts(
+    store: PostStore, user: dict, raw_posts: list[dict], clear_old: bool = False
+) -> None:
+    """X APIのポストを、api_load_mainと同じ形に直して保存する。
+
+    課金済みの本文を失わないよう、時間のかかる画像の取得より先に保存する。
+
+    Args:
+        store: ポストの保存場所
+        user: ユーザー情報
+        raw_posts: X APIが返したポストのリスト
+        clear_old: Trueなら、以前の分を消してから保存する
+    """
+    posts = [
         {
             "name": user["name"],
             "id": user["username"],
             "text": post["text"],
             "created_at": post["created_at"],
             "rest_id": post["id"],
-            "url": photo_urls.get(post["id"], []),
+            "url": [],
             "tag": [hashtag["tag"] for hashtag
                     in post.get("entities", {}).get("hashtags") or []],
         }
         for post in raw_posts
     ]
+    photo_pending_ids = {post["id"] for post in raw_posts
+                         if post.get("attachments", {}).get("media_keys")}
+    store.add(user["id"], posts, photo_pending_ids, clear_old)
 
 
 def _load_user(username: str, path: str, save_days: int) -> dict:
@@ -82,15 +142,19 @@ def _load_user(username: str, path: str, save_days: int) -> dict:
         return data["data"]
 
 
-def _fetch_raw_posts(user_id: str, max_posts: int, since_id: str | None) -> list[dict]:
+def _fetch_raw_posts(
+    user_id: str, max_posts: int, since_id: str | None, until_id: str | None = None
+) -> tuple[list[dict], bool]:
     """必要な件数がそろうまで、ページをたどる。
 
     Args:
         user_id: 数字のユーザーID
         max_posts: 取得する件数の上限
         since_id: このIDより新しい投稿だけを取得する
+        until_id: このIDより古い投稿だけを取得する
     Returns:
-        X APIが返したポストのリスト。最小ページサイズの都合で、上限を超えることがある
+        X APIが返したポストのリストと、範囲の最後まで取得できたか。
+        最小ページサイズの都合で、件数は上限を超えることがある
     Raises:
         XApiError: APIから取得できない場合
     """
@@ -98,6 +162,8 @@ def _fetch_raw_posts(user_id: str, max_posts: int, since_id: str | None) -> list
               "tweet.fields": "created_at,entities,attachments"}
     if since_id:
         params["since_id"] = since_id
+    if until_id:
+        params["until_id"] = until_id
 
     posts: list[dict] = []
     while len(posts) < max_posts:
@@ -113,34 +179,37 @@ def _fetch_raw_posts(user_id: str, max_posts: int, since_id: str | None) -> list
 
         next_token = data.get("meta", {}).get("next_token")
         if not next_token:
-            break
+            return posts, True
         params["pagination_token"] = next_token
-    return posts
+    return posts, False
 
 
-def _load_photo_urls(raw_posts: list[dict]) -> dict[str, list[str]]:
-    """添付のあるポストの写真URLを、無料のfxtwitterから取得する。
+def _fill_photo_urls(store: PostStore, user_id: str, posts: list[dict]) -> None:
+    """未取得の写真URLを無料のfxtwitterから取得し、postsとDBに反映する。
 
     件数が多いと高くつくため、失敗しても有料のexpansionでは取り直さない。
-    本文には課金済みなので、画像が取れなくても例外にはせず、早めに切り上げる。
+    失敗した分はDBに記録が残るので、次に呼ばれたときにまた試す。
 
     Args:
-        raw_posts: X APIが返したポストのリスト
-    Returns:
-        ポストIDをキーとする、写真URLのリストの辞書
+        store: ポストの保存場所
+        user_id: 数字のユーザーID
+        posts: 呼び出し元に返すポストのリスト（"url"を書き換える）
     """
-    photo_urls: dict[str, list[str]] = {}
+    photo_tries = store.get_photo_tries(user_id)
+    pending_posts = [post for post in posts if post["rest_id"] in photo_tries]
+    # いつも失敗するポストに邪魔されて残りを試せなくならないよう、失敗の少ない順に試す
+    pending_posts.sort(key=lambda post: photo_tries[post["rest_id"]])
+
     failures = 0
-    for post in raw_posts:
-        if not post.get("attachments", {}).get("media_keys"):
-            continue
-        urls = get_photo_urls_via_fxtwitter(post["id"], PHOTO_TIMEOUT)
+    for post in pending_posts:
+        urls = get_photo_urls_via_fxtwitter(post["rest_id"], PHOTO_TIMEOUT)
         if urls is not None:
-            photo_urls[post["id"]] = urls
+            post["url"] = urls
+            store.save_photo_result(user_id, post, tries=None)
             failures = 0
             continue
+        store.save_photo_result(user_id, post, tries=photo_tries[post["rest_id"]] + 1)
         failures += 1
         if failures >= MAX_PHOTO_FAILURES:
-            print("fxtwitterの失敗が続いたため、残りの画像URLの取得をやめます", file=sys.stderr)
+            logger.warning("fxtwitterの失敗が続いたため、残りの画像URLは次回に取得します")
             break
-    return photo_urls
