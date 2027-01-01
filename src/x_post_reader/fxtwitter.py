@@ -1,10 +1,10 @@
 """無料の第三者API、fxtwitterとの通信"""
-import sys
 from datetime import datetime, timezone
 from pathlib import PurePosixPath
 from urllib.parse import urlsplit, urlunsplit
 
 import requests
+from loguru import logger
 
 # 落ちていても有料の代替があるので、X APIより短く見切る（秒）
 FXTWITTER_TIMEOUT = 10
@@ -27,10 +27,10 @@ def get_post_via_fxtwitter(post_id: str) -> dict | None:
         response.raise_for_status()
         return to_post(response.json()["status"])
     except (requests.RequestException, ValueError) as e:
-        print(f"fxtwitter取得失敗: {e}", file=sys.stderr)
+        logger.error(f"fxtwitter取得失敗: {e}")
     except (AttributeError, KeyError, TypeError) as e:
         # 削除・非公開のポストや、fxtwitter側の仕様変更で、必要な項目がないことがある
-        print(f"fxtwitter取得失敗: 応答にポストの情報がありません（{e!r}）", file=sys.stderr)
+        logger.error(f"fxtwitter取得失敗: 応答にポストの情報がありません（{e!r}）")
     return None
 
 
@@ -55,12 +55,12 @@ def get_photo_urls_via_fxtwitter(
         response.raise_for_status()
         tweet = response.json().get("tweet")
     except (requests.RequestException, ValueError) as e:
-        print(f"fxtwitter取得失敗: {e}", file=sys.stderr)
+        logger.error(f"fxtwitter取得失敗: {e}")
         return None
 
     # HTTP 200でもポスト本体が入っていないことがある
     if not tweet:
-        print("fxtwitter取得失敗: 応答にtweetがありません", file=sys.stderr)
+        logger.error("fxtwitter取得失敗: 応答にtweetがありません")
         return None
 
     photos = (tweet.get("media") or {}).get("photos") or []

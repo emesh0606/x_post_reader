@@ -1,8 +1,8 @@
 """有料のX API v2との通信"""
 import os
-import sys
 
 import requests
+from loguru import logger
 
 from .post_url import extract_tweet_id
 
@@ -64,7 +64,7 @@ def get_photo_urls_via_expansion(post_id: str) -> list[str]:
     try:
         data = _request_post(post_id, params)
     except (XApiError, requests.RequestException, ValueError) as e:
-        print(f"expansionでも画像URLを取得できませんでした: {e}", file=sys.stderr)
+        logger.error(f"expansionでも画像URLを取得できませんでした: {e}")
         return []
 
     media_list = data.get("includes", {}).get("media") or []

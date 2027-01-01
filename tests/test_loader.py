@@ -56,12 +56,12 @@ def test_fxtwitter_failure_uses_paid_fallback(apis, db, failure):
     assert api_load_main(URL, db)["url"] == ["x.jpg"]
 
 
-def test_text_survives_when_all_image_routes_fail(apis, db, capsys):
+def test_text_survives_when_all_image_routes_fail(apis, db, logs):
     apis.fx_status = 500
     apis.media_status = 402
     result = api_load_main(URL, db)
     assert (result["text"], result["url"]) == ("本文", [])
-    assert "クレジットが不足" in capsys.readouterr().err
+    assert "クレジットが不足" in "".join(logs)
 
 
 def test_post_error_is_reported(apis, db):

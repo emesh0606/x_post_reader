@@ -4,10 +4,14 @@ Xのポストの本文・投稿者・ハッシュタグ・画像URLを、API料�
 
 ## インストール
 
-Python 3.10以降が必要です。`ユーザー名`は公開先に合わせて書き換えてください。
+Python 3.10以降が必要です。
 
 ```
-pip install git+https://github.com/ユーザー名/x_post_reader
+pip install git+https://github.com/emesh0606/x_post_reader
+```
+UVを導入している場合
+```
+uv add git+https://github.com/emesh0606/x_post_reader
 ```
 
 ## 使い方
@@ -65,7 +69,7 @@ posts = load_user_posts("ユーザー名", max_posts=20)
 
 2026-11-22から、X APIのexpansionsで返るオブジェクトが個別に課金されるようになりました。単価は2027-01-01時点で、ポスト$0.005、メディア1件$0.005、ユーザー$0.010です。最新の料金は[公式の料金表](https://docs.x.com/x-api/getting-started/pricing)で確認してください。
 
-- **1件の取得（`api_load_main`）** は、無料の第三者API「fxtwitter」で行います。失敗したときだけX APIに切り替え、その旨を標準エラーに出します。
+- **1件の取得（`api_load_main`）** は、無料の第三者API「fxtwitter」で行います。失敗したときだけX APIに切り替え、その旨をログに出します。
 - **X APIに切り替わったとき**は、1ポスト$0.005です。初めてのユーザーは$0.010が加わります。画像URLはもう一度fxtwitterから取り、それも失敗したときだけ1枚$0.005で取得します。
 - **ユーザー情報**はSQLiteに保存し、既定では60日間使い回します（X APIを使うときだけ）。
 

@@ -111,10 +111,10 @@ def test_follows_pages_until_enough(server):
     assert server.calls[1][1]["cursor"] == "a"
 
 
-def test_404_after_first_page_means_end(server, capsys):
+def test_404_after_first_page_means_end(server, logs):
     server.fx = [(200, fx_page(fx_status(9), cursor="a")), (404, {"code": 404})]
     assert ids(load_user_posts("foo", 5)) == ["9"]
-    assert "1件で終わりました" in capsys.readouterr().err
+    assert "1件で終わりました" in "".join(logs)
 
 
 def test_since_id_stops_at_known_posts(server):

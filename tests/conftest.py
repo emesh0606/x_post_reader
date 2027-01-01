@@ -1,6 +1,9 @@
 """テスト共通の準備。実際のAPIには接続しない（料金もかからない）"""
+from collections.abc import Iterator
+
 import pytest
 import requests
+from loguru import logger
 
 POST_ID = "2138669185823883310"
 
@@ -69,3 +72,16 @@ def apis(monkeypatch: pytest.MonkeyPatch) -> FakeApis:
     monkeypatch.setattr(requests, "get", fake.get)
     monkeypatch.setenv("X_BEARER_TOKEN", "dummy")
     return fake
+
+
+@pytest.fixture
+def logs() -> Iterator[list[str]]:
+    """テスト中に出たログの本文を集める。
+
+    loguruは最初に読み込まれたときの標準エラーに書き続けるため、
+    pytestのcapsysでは受け取れない。代わりに出力先を1つ追加する。
+    """
+    messages: list[str] = []
+    handler_id = logger.add(messages.append, format="{message}")
+    yield messages
+    logger.remove(handler_id)

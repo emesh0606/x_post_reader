@@ -1,8 +1,8 @@
 """無料のfxtwitterから、ユーザーの投稿一覧を取得する"""
-import sys
 import time
 
 import requests
+from loguru import logger
 
 from .fxtwitter import FXTWITTER_HEADERS, to_post
 
@@ -83,7 +83,7 @@ def _fetch_all_pages(
             # 障害で途切れた可能性も残るため、気づけるように知らせる。
             if "cursor" not in params:
                 raise
-            print(f"fxtwitterの一覧が{len(posts)}件で終わりました", file=sys.stderr)
+            logger.info(f"fxtwitterの一覧が{len(posts)}件で終わりました")
             break
         try:
             statuses = [s for s in data["results"] if s.get("type", "status") == "status"]

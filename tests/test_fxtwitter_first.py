@@ -38,11 +38,11 @@ def test_post_without_photos(apis, tmp_path):
 @pytest.mark.parametrize("status, body", [
     (404, {"code": 404}), (500, {}), (200, {"code": 404, "status": None}), (200, {}), (200, []),
     (200, {"code": 200, "status": {"type": "tombstone", "reason": "private"}})])
-def test_failure_switches_to_x_api(apis, tmp_path, capsys, status, body):
+def test_failure_switches_to_x_api(apis, tmp_path, logs, status, body):
     apis.fx_post_status, apis.fx_post_body = status, body
     assert api_load_main(URL, str(tmp_path / "users.db"))["text"] == "本文"
     assert apis.calls[0] == "x:post+user"
-    assert "有料のX APIを使います" in capsys.readouterr().err
+    assert "有料のX APIを使います" in "".join(logs)
 
 
 def test_error_when_both_fail(apis, tmp_path):

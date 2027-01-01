@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "x_post_reader"
-version = "0.3.1"
+version = "0.3.2"
 description = "Xのポストの本文・投稿者・ハッシュタグ・画像URLを、API料金を抑えて取得する"
 readme = "README.md"
 requires-python = ">=3.10"

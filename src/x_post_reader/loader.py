@@ -1,6 +1,7 @@
 """1件のポストを、無料のfxtwitterを優先して取得する"""
-import sys
 from contextlib import closing
+
+from loguru import logger
 
 from .fxtwitter import get_photo_urls_via_fxtwitter, get_post_via_fxtwitter
 from .post_url import extract_tweet_id, extract_username
@@ -37,7 +38,7 @@ def api_load_main(tweet_id: str, path: str = "x_user_database.db", save_days: in
     if free_post is not None:
         return free_post
 
-    print("fxtwitterで取得できなかったため、有料のX APIを使います", file=sys.stderr)
+    logger.warning("fxtwitterで取得できなかったため、有料のX APIを使います")
     return _load_via_x_api(tweet_id, path, save_days)
 
 
@@ -110,5 +111,5 @@ def _load_photo_urls(post: dict) -> list[str]:
         return photo_urls
 
     # 取得に失敗したときだけ、有料のexpansionで取り直す
-    print("無料経路で画像URLが取れなかったため、expansionで取り直します", file=sys.stderr)
+    logger.warning("無料経路で画像URLが取れなかったため、expansionで取り直します")
     return get_photo_urls_via_expansion(post["id"])
