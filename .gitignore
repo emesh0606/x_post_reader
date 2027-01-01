@@ -1,0 +1,12 @@
+# 秘密情報
+.env
+
+# 実行時にできるユーザー情報のキャッシュ（WALモードの付属ファイルも含む）
+*.db
+*.db-wal
+*.db-shm
+
+__pycache__/
+.pytest_cache/
+.venv/
+dist/

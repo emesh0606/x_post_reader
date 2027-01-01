@@ -1,0 +1,26 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "x_post_reader"
+version = "0.2.0"
+description = "Xのポストの本文・投稿者・ハッシュタグ・画像URLを、API料金を抑えて取得する"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "pytest>=9.2.0",
+    "python-dotenv>=1.0",
+    "requests>=2.31",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.hatch.build.targets.wheel]
+# api_x_load.pyは、旧名でのimportを動かすための互換用
+include = ["src/x_post_reader", "src/api_x_load.py"]
+sources = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
