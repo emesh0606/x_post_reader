@@ -45,8 +45,9 @@ def load_user_posts(
         # 一覧は件数分の課金になるので、許可がなければ有料の経路は使わない
         if not allow_paid:
             raise
-        logger.info(f"{e}\n有料のX APIで取り直します（最大{max_posts}件）")
-        posts = x_timeline.fetch_user_posts(name, max_posts, since_id, path, save_days)
+        logger.warning(f"{e}\n有料のX APIで取り直します（最大{max_posts}件）")
+        posts = x_timeline.fetch_user_posts(
+            name, max_posts, since_id, path, save_days)
 
     # IDは時刻順に増えるので、ID順に並べれば新しい順になる
     posts.sort(key=lambda post: int(post["rest_id"]), reverse=True)
@@ -64,7 +65,8 @@ def _normalize_username(value: str) -> str:
         ValueError: ユーザー名として正しくない場合
     """
     value = value.strip()
-    name = extract_username(value) if "://" in value else value.removeprefix("@").lower()
+    name = extract_username(
+        value) if "://" in value else value.removeprefix("@").lower()
     # そのままAPIのURLに埋め込むので、使える文字を限定する
     if not re.fullmatch(r"[a-z0-9_]+", name):
         raise ValueError(f"ユーザー名が正しくありません: {value}")

@@ -9,7 +9,7 @@ from .fxtwitter import FXTWITTER_HEADERS, to_post
 MAX_PAGE_SIZE = 100
 
 # 不調のときは待っても取れないことが多いので、早めに見切る（秒）
-TIMELINE_TIMEOUT = 5
+TIMELINE_TIMEOUT = 3
 
 # 2ページ目以降で失敗したときに、同じページを試す回数と間隔（秒）。
 # 1ページ目は早くエラーを出すため、頼み直さない。
@@ -86,9 +86,11 @@ def _fetch_all_pages(
             logger.info(f"fxtwitterの一覧が{len(posts)}件で終わりました")
             break
         try:
-            statuses = [s for s in data["results"] if s.get("type", "status") == "status"]
+            statuses = [s for s in data["results"]
+                        if s.get("type", "status") == "status"]
             if since_id:
-                statuses = [s for s in statuses if int(s["id"]) > int(since_id)]
+                statuses = [s for s in statuses if int(
+                    s["id"]) > int(since_id)]
             for status in statuses:
                 if _is_own_post(status, username):
                     posts[status["id"]] = to_post(status)
@@ -96,7 +98,8 @@ def _fetch_all_pages(
         except (AttributeError, KeyError, TypeError, ValueError) as e:
             raise FxTwitterError(f"応答の形式が想定と違います: {e!r}") from e
 
-        is_last_page = not statuses or not next_cursor or next_cursor == params.get("cursor")
+        is_last_page = not statuses or not next_cursor or next_cursor == params.get(
+            "cursor")
         if len(posts) >= max_posts or is_last_page:
             break
         params["cursor"] = next_cursor
@@ -159,6 +162,9 @@ def _request_page_once(username: str, params: dict[str, str | int]) -> dict:
         raise _NotFoundError("code 404")
     if code != 200:
         raise FxTwitterError(f"code {code}")
+    if len(data) > 0:
+        logger.info(f"fxtwitterからデータを取得しました 件数:{len(data)}")
+
     return data
 
 
